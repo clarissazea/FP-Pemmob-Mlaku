@@ -1,0 +1,12 @@
+<resources>
+    <style name="Theme.TripMind" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">#153C3A</item>
+        <item name="colorAccent">#A9F36A</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:statusBarColor">#F7F9F5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowBackground">#F7F9F5</item>
+    </style>
+</resources>
