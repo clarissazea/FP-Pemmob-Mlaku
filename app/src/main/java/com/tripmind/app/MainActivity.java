@@ -2,6 +2,8 @@ package com.tripmind.app;
 
 import android.Manifest;
 import android.app.AlertDialog;
+import android.app.DatePickerDialog;
+import android.app.TimePickerDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
@@ -31,6 +33,10 @@ import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.Spinner;
+import android.widget.ArrayAdapter;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.hardware.Sensor;
@@ -56,6 +62,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -63,6 +70,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class MainActivity extends AppCompatActivity implements SensorEventListener, LocationListener {
+    private static final double DEFAULT_MAP_LAT = -7.2575;
+    private static final double DEFAULT_MAP_LON = 112.7521;
     private ActivityMainBinding binding;
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private TripStore store;
@@ -73,6 +82,7 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     private String tab="Home", mapTarget="";
     private TripPlanner.Plan currentPlan;
     private Location currentLocation;
+    private Bitmap selectedPhoto;
     private boolean tracking=false;
     private long trackStart=0;
     private float stepBase=-1, steps=0, totalDistance=0, heading=0, acceleration=0, rotation=0;
@@ -81,29 +91,21 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     @Override public void onCreate(Bundle b){super.onCreate(b);binding=ActivityMainBinding.inflate(getLayoutInflater());setContentView(binding.getRoot());store=new TripStore(this);
         Configuration.getInstance().setUserAgentValue("TripMind-StudentProject/1.0 (com.tripmind.app)");
         locationManager=(LocationManager)getSystemService(LOCATION_SERVICE);sensorManager=(SensorManager)getSystemService(SENSOR_SERVICE);
-        ensureLocation();
         show("Home");requestCorePermissions();}
-    
-    private void ensureLocation(){
-        if(currentLocation==null){
-            currentLocation=new Location(LocationManager.GPS_PROVIDER);
-            currentLocation.setLatitude(-7.2575);
-            currentLocation.setLongitude(112.7521);
-            currentLocation.setAccuracy(10f);
-        }
-    }
 
     private void requestCorePermissions(){List<String> p=new ArrayList<>();
         if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED)p.add(Manifest.permission.ACCESS_FINE_LOCATION);
+        if(checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED)p.add(Manifest.permission.ACCESS_COARSE_LOCATION);
         if(Build.VERSION.SDK_INT>=29 && checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION)!=PackageManager.PERMISSION_GRANTED)p.add(Manifest.permission.ACTIVITY_RECOGNITION);
         if(!p.isEmpty())requestPermissions(p.toArray(new String[0]),10);else startLocation();}
     @Override public void onRequestPermissionsResult(int code,@NonNull String[] perms,@NonNull int[] grants){super.onRequestPermissionsResult(code,perms,grants);if(code==10){startLocation();registerSensors();}else if(code==11 && grants.length>0 && grants[0]==PackageManager.PERMISSION_GRANTED)openCamera();}
     @Override protected void onResume(){super.onResume();if(map!=null)map.onResume();registerSensors();startLocation();}
     @Override protected void onPause(){if(map!=null)map.onPause();sensorManager.unregisterListener(this);locationManager.removeUpdates(this);super.onPause();}
     @Override protected void onDestroy(){io.shutdownNow();store.close();super.onDestroy();}
-    private void startLocation(){if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED)return;
+    private void startLocation(){if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED&&checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED)return;
         try{Location last=locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);if(last==null)last=locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);if(last!=null)currentLocation=last;
-            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER,4000,3,this);locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER,6000,5,this);
+            if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED)locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER,4000,3,this);
+            locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER,6000,5,this);
         }catch(Exception ignored){}
     }
     private void registerSensors(){if(Build.VERSION.SDK_INT>=29&&checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION)!=PackageManager.PERMISSION_GRANTED)return;
@@ -210,23 +212,63 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         form.addView(Ui.gap(this,16));Ui.addLabel(form,this,"Number of Travelers");EditText people=Ui.input(this,"1","1");people.setInputType(InputType.TYPE_CLASS_NUMBER);form.addView(people,Ui.lp(this,-1,52));
         form.addView(Ui.gap(this,14));CheckBox lunch=new CheckBox(this);lunch.setText("Include Lunch");lunch.setChecked(true);lunch.setTextColor(Ui.INK);form.addView(lunch);
         CheckBox dinner=new CheckBox(this);dinner.setText("Include Dinner");dinner.setChecked(true);dinner.setTextColor(Ui.INK);form.addView(dinner);
+        Ui.addLabel(form,this,"Budget type");LinearLayout budgetType=Ui.column(this);
+        RadioButton totalBudget=new RadioButton(this);totalBudget.setText("Total seluruh peserta");totalBudget.setChecked(true);totalBudget.setTextColor(Ui.INK);
+        RadioButton personBudget=new RadioButton(this);personBudget.setText("Budget per orang");personBudget.setTextColor(Ui.INK);
+        totalBudget.setOnClickListener(v->{totalBudget.setChecked(true);personBudget.setChecked(false);});
+        personBudget.setOnClickListener(v->{personBudget.setChecked(true);totalBudget.setChecked(false);});
+        LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-1,-2);rlp.bottomMargin=Ui.dp(this,8);
+        budgetType.addView(totalBudget,rlp);budgetType.addView(personBudget);form.addView(budgetType);
+        form.addView(Ui.gap(this,16));
+        
+        Ui.addLabel(form,this,"Mode budget");LinearLayout modeGroup=Ui.column(this);
+        List<RadioButton> modeButtons=new ArrayList<>();
+        for(String mode:new String[]{"Hemat","Seimbang","Maksimalkan Budget"}){
+            RadioButton option=new RadioButton(this);option.setText(mode);option.setTag(mode);option.setTextColor(Ui.INK);option.setChecked(mode.equals("Maksimalkan Budget"));
+            option.setOnClickListener(v->{for(RadioButton rb:modeButtons)rb.setChecked(rb==option);});
+            modeButtons.add(option);
+            LinearLayout.LayoutParams mrp=new LinearLayout.LayoutParams(-1,-2);mrp.bottomMargin=Ui.dp(this,8);
+            modeGroup.addView(option,mrp);
+        }
+        form.addView(modeGroup);
+        form.addView(Ui.gap(this,16));
+        
+        Ui.addLabel(form,this,"Kategori wisata");List<String> categories=new ArrayList<>();HorizontalScrollView categoryScroll=new HorizontalScrollView(this);categoryScroll.setHorizontalScrollBarEnabled(false);LinearLayout categoryRow=Ui.row(this);for(String category:TripSchedule.CATEGORIES){TextView chip=Ui.chip(this,category,false);chip.setOnClickListener(v->{boolean sel=chip.getTag()!=null&&(Boolean)chip.getTag();sel=!sel;chip.setTag(sel);if(sel){categories.add(category);chip.setBackground(Ui.shape(Ui.TEAL,30,this));chip.setTextColor(Ui.WHITE);}else{categories.remove(category);chip.setBackground(Ui.stroke(Ui.WHITE,0xD8E2DC,30,this));chip.setTextColor(Ui.MUTED);}});LinearLayout.LayoutParams cp=Ui.lp(this,-2,42);cp.rightMargin=Ui.dp(this,8);categoryRow.addView(chip,cp);}categoryScroll.addView(categoryRow);form.addView(categoryScroll,Ui.lp(this,-1,50));
+        form.addView(Ui.gap(this,16));
+        
+        Ui.addLabel(form,this,"Tanggal perjalanan");Button dateButton=new Button(this);dateButton.setText("Pilih tanggal");dateButton.setAllCaps(false);dateButton.setTextSize(13);dateButton.setTextColor(Ui.INK);dateButton.setTypeface(Ui.getFont(this,false));dateButton.setBackground(Ui.stroke(Ui.WHITE,0xD8E2DC,16,this));dateButton.setPadding(Ui.dp(this,16),0,Ui.dp(this,16),0);form.addView(dateButton,Ui.lp(this,-1,48));String[] date={""};Calendar today=Calendar.getInstance();dateButton.setOnClickListener(v->new DatePickerDialog(this,(view,year,month,day)->{date[0]=String.format(Locale.ROOT,"%04d-%02d-%02d",year,month+1,day);dateButton.setText(date[0]);},today.get(Calendar.YEAR),today.get(Calendar.MONTH),today.get(Calendar.DAY_OF_MONTH)).show());
+        form.addView(Ui.gap(this,16));
+        
+        Ui.addLabel(form,this,"Jam mulai dan selesai");LinearLayout timeRow=Ui.row(this);Button startTime=new Button(this);startTime.setText("09:00");startTime.setAllCaps(false);startTime.setTextSize(13);startTime.setTextColor(Ui.INK);startTime.setTypeface(Ui.getFont(this,false));startTime.setBackground(Ui.stroke(Ui.WHITE,0xD8E2DC,16,this));startTime.setPadding(Ui.dp(this,12),0,Ui.dp(this,12),0);Button endTime=new Button(this);endTime.setText("21:00");endTime.setAllCaps(false);endTime.setTextSize(13);endTime.setTextColor(Ui.INK);endTime.setTypeface(Ui.getFont(this,false));endTime.setBackground(Ui.stroke(Ui.WHITE,0xD8E2DC,16,this));endTime.setPadding(Ui.dp(this,12),0,Ui.dp(this,12),0);timeRow.addView(startTime,new LinearLayout.LayoutParams(0,48,1));View tgap=new View(this);tgap.setLayoutParams(Ui.lp(this,10,1));timeRow.addView(tgap);timeRow.addView(endTime,new LinearLayout.LayoutParams(0,48,1));form.addView(timeRow);int[] times={540,1260};startTime.setOnClickListener(v->pickTime(startTime,times,0));endTime.setOnClickListener(v->pickTime(endTime,times,1));
+        form.addView(Ui.gap(this,16));
+        
+        Ui.addLabel(form,this,"Moda transportasi");Spinner transport=new Spinner(this);transport.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,TripSchedule.TRANSPORT));form.addView(transport,Ui.lp(this,-1,52));
+        form.addView(Ui.gap(this,16));
+        
+        Ui.addLabel(form,this,"Lokasi awal");EditText origin=Ui.input(this,"Nama lokasi atau alamat","Lokasi perangkat saat ini");form.addView(origin,Ui.lp(this,-1,52));
+        form.addView(Ui.gap(this,16));
+        
+        CheckBox snack=new CheckBox(this);snack.setText("Snack atau coffee break opsional");snack.setTextColor(Ui.INK);form.addView(snack);
         page.addView(form);page.addView(Ui.gap(this,16));
         Button create=Ui.button(this,"Generate Itinerary  →",true);page.addView(create,Ui.lp(this,-1,52));
         create.setOnClickListener(v->{try{int b=Integer.parseInt(budget.getText().toString().trim()),n=Integer.parseInt(people.getText().toString().trim());
-            currentPlan=TripPlanner.make(prompt.getText().toString(),b,n,lunch.isChecked(),dinner.isChecked(),null);show("Result");}
+            int calculatedBudget=totalBudgetValue(b,n,totalBudget);currentPlan=makePlannerPlan(prompt.getText().toString(),calculatedBudget,n,lunch.isChecked(),dinner.isChecked(),null,categories,date[0],times,origin.getText().toString(),transport.getSelectedItem().toString(),modeGroup);show("Result");}
             catch(Exception e){toast("Please enter valid budget and number of travelers.");}});
         page.addView(Ui.gap(this,10));
         Button ai=Ui.button(this,"Optimize with AI ✦",false);page.addView(ai,Ui.lp(this,-1,50));
         ai.setOnClickListener(v->{try{int b=Integer.parseInt(budget.getText().toString().trim()),n=Integer.parseInt(people.getText().toString().trim());
             if(b<=0||n<=0){toast("Budget and travelers must be greater than zero.");return;}ai.setEnabled(false);ai.setText("AI is crafting trip...");
-            AiClient.generate(getBackendUrl(),prompt.getText().toString(),b,n,(ids,insight,error)->runOnUiThread(()->{
+            int calculatedForAi=totalBudgetValue(b,n,totalBudget);String aiPrompt=prompt.getText().toString()+" Kategori pilihan: "+String.join(", ",categories)+". Moda: "+transport.getSelectedItem().toString();AiClient.generate(getBackendUrl(),aiPrompt,calculatedForAi,n,(ids,insight,error)->runOnUiThread(()->{
                 ai.setEnabled(true);ai.setText("Optimize with AI ✦");if(error!=null){toast("AI backend offline: "+error);return;}
-                currentPlan=TripPlanner.make(prompt.getText().toString(),b,n,lunch.isChecked(),dinner.isChecked(),ids);
+                int calculatedBudget=totalBudgetValue(b,n,totalBudget);currentPlan=makePlannerPlan(prompt.getText().toString(),calculatedBudget,n,lunch.isChecked(),dinner.isChecked(),ids,categories,date[0],times,origin.getText().toString(),transport.getSelectedItem().toString(),modeGroup);
                 currentPlan.insight=insight+"\n\n"+currentPlan.insight;show("Result");}));
             }catch(Exception e){toast("Please fill in valid numbers for budget and travelers.");}});
         page.addView(Ui.gap(this,12));page.addView(Ui.caption(this,"Backend integration optional. GEMINI_API_KEY can be configured in backend server."));
         setPage(page);
     }
+    private int totalBudgetValue(int entered,int people,RadioButton totalBudget){return totalBudget.isChecked()?entered:entered*people;}
+    private void pickTime(Button button,int[] times,int index){Calendar now=Calendar.getInstance();new TimePickerDialog(this,(view,hour,minute)->{times[index]=hour*60+minute;button.setText(String.format(Locale.ROOT,"%02d:%02d",hour,minute));},now.get(Calendar.HOUR_OF_DAY),now.get(Calendar.MINUTE),true).show();}
+    private TripPlanner.Plan makePlannerPlan(String prompt, int budget, int people, boolean lunch, boolean dinner, List<String> ids, List<String> categories, String date, int[] times, String origin, String transport, ViewGroup modeGroup){TripSchedule.Options options=TripSchedule.infer(prompt);options.categories.clear();options.categories.addAll(categories);options.date=date;options.start=times[0];options.end=times[1];options.transport=transport;options.origin=origin.trim().isEmpty()?"Lokasi belum dipilih":origin.trim();if(currentLocation!=null){options.lat=currentLocation.getLatitude();options.lon=currentLocation.getLongitude();if(origin.trim().isEmpty())options.origin="Lokasi GPS saat ini";}String mode="Maksimalkan Budget";for(int i = 0; i<modeGroup.getChildCount(); i++){View child=modeGroup.getChildAt(i);if(child instanceof RadioButton&&((RadioButton)child).isChecked())mode=(String)child.getTag();}return TripPlanner.make(prompt,budget,people,lunch,dinner,ids,mode,new ArrayList<>(),options);}
     private void showResult(){LinearLayout page=Ui.page(this);page.addView(Ui.text(this,"✦  TRIPMIND ITINERARY",11,Ui.TEAL,true));page.addView(Ui.gap(this,6));
         page.addView(Ui.title(this,"Your Custom Itinerary"));page.addView(Ui.gap(this,6));page.addView(Ui.caption(this,"Optimized route, timings, and cost breakdown."));page.addView(Ui.gap(this,18));
         Button again=Ui.button(this,"Create New Plan",false);page.addView(again,Ui.lp(this,-1,48));again.setOnClickListener(v->show("Plan"));page.addView(Ui.gap(this,20));
@@ -268,14 +310,24 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         toggle.setOnClickListener(v->{if(!tracking){tracking=true;trackStart=SystemClock.elapsedRealtime();stepBase=-1;steps=0;totalDistance=0;track.clear();toast("Tracking started. Keep app open.");}
             else {tracking=false;toast("Tracking finished: "+String.format(Locale.getDefault(),"%.2f km, %.0f steps",totalDistance/1000,steps));}show("Activity");});
         page.addView(Ui.gap(this,24));section(page,"Device Sensors",null,null);page.addView(Ui.gap(this,12));
-        LinearLayout sensors=Ui.card(this);sensorLine(sensors,"GPS Location",String.format(Locale.US,"%.5f, %.5f",currentLocation.getLatitude(),currentLocation.getLongitude()));
+        LinearLayout sensors=Ui.card(this);sensorLine(sensors,"GPS Location",currentLocation==null?"Belum tersedia":String.format(Locale.US,"%.5f, %.5f (akurasi %.0f m)",currentLocation.getLatitude(),currentLocation.getLongitude(),currentLocation.getAccuracy()));
         sensorLine(sensors,"Step Counter",sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)==null?"Not available":"Available");
         sensorLine(sensors,"Step Detector",sensorManager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)==null?"Not available":"Available");
         sensorLine(sensors,"Accelerometer",sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)==null?"Not available":String.format(Locale.US,"%.1f m/s²",acceleration));
         sensorLine(sensors,"Gyroscope",sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)==null?"Not available":String.format(Locale.US,"%.2f rad/s",rotation));
         sensorLine(sensors,"Magnetometer",sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)==null?"Not available":String.format(Locale.US,"%.0f° (indicative)",heading));page.addView(sensors);
         page.addView(Ui.gap(this,24));section(page,"Camera Capture",null,null);page.addView(Ui.gap(this,12));
-        Button camera=Ui.button(this,"Take Trip Photo",false);page.addView(camera,Ui.lp(this,-1,48));camera.setOnClickListener(v->{if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.CAMERA},11);else openCamera();});
+        LinearLayout photoActions=Ui.row(this);
+        Button camera=new Button(this);camera.setText("Take Photo");camera.setAllCaps(false);camera.setTextSize(13);camera.setTextColor(Ui.INK);camera.setTypeface(Ui.getFont(this,false));camera.setBackground(Ui.stroke(Ui.WHITE,0xD8E2DC,16,this));camera.setPadding(Ui.dp(this,12),0,Ui.dp(this,12),0);
+        Button gallery=new Button(this);gallery.setText("Choose Gallery");gallery.setAllCaps(false);gallery.setTextSize(13);gallery.setTextColor(Ui.INK);gallery.setTypeface(Ui.getFont(this,false));gallery.setBackground(Ui.stroke(Ui.WHITE,0xD8E2DC,16,this));gallery.setPadding(Ui.dp(this,12),0,Ui.dp(this,12),0);
+        LinearLayout.LayoutParams cp1=new LinearLayout.LayoutParams(0,Ui.dp(this,48),1);cp1.rightMargin=Ui.dp(this,8);
+        LinearLayout.LayoutParams cp2=new LinearLayout.LayoutParams(0,Ui.dp(this,48),1);
+        photoActions.addView(camera,cp1);photoActions.addView(gallery,cp2);
+        page.addView(photoActions);page.addView(Ui.gap(this,12));
+        camera.setOnClickListener(v->{if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.CAMERA},11);else openCamera();});
+        gallery.setOnClickListener(v->openGallery());
+        Button identify=Ui.button(this,"Identify Photo with AI",true);page.addView(identify,Ui.lp(this,-1,48));
+        identify.setOnClickListener(v->{if(selectedPhoto==null){toast("Pilih atau ambil foto terlebih dahulu.");return;}identify.setEnabled(false);VisionClient.identify(getBackendUrl(),selectedPhoto,(placeId,message)->runOnUiThread(()->{identify.setEnabled(true);new AlertDialog.Builder(this).setTitle(placeId.isEmpty()?"Photo not recognized":TripPlanner.find(placeId).name).setMessage(message).setPositiveButton("OK",null).show();}));});
         page.addView(Ui.gap(this,24));section(page,"AI Server Settings",null,null);page.addView(Ui.gap(this,12));
         LinearLayout config=Ui.card(this);config.addView(Ui.caption(this,"Backend URL. Android Studio Emulator: http://10.0.2.2:8787"));config.addView(Ui.gap(this,10));
         EditText url=Ui.input(this,"http://10.0.2.2:8787",getBackendUrl());url.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);config.addView(url,Ui.lp(this,-1,50));config.addView(Ui.gap(this,10));
@@ -285,16 +337,18 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     private void sensorLine(LinearLayout box,String name,String value){LinearLayout row=Ui.row(this);row.addView(Ui.text(this,name,13,Ui.INK,true),new LinearLayout.LayoutParams(0,-2,1));row.addView(Ui.text(this,value,12,Ui.MUTED,false));box.addView(row);box.addView(Ui.gap(this,12));}
     private String getBackendUrl(){return getSharedPreferences("settings",MODE_PRIVATE).getString("backend","http://10.0.2.2:8787");}
     private void openCamera(){try{Intent i=new Intent(MediaStore.ACTION_IMAGE_CAPTURE);startActivityForResult(i,30);}catch(Exception e){toast("Camera app not available.");}}
+    private void openGallery(){try{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("image/*");startActivityForResult(i,31);}catch(Exception e){toast("Gallery picker is not available.");}}
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==30&&result==RESULT_OK&&data!=null){Object image=data.getExtras()==null?null:data.getExtras().get("data");
-        if(image instanceof Bitmap){ImageView preview=new ImageView(this);preview.setImageBitmap((Bitmap)image);preview.setAdjustViewBounds(true);new AlertDialog.Builder(this).setTitle("Trip Photo").setView(preview).setPositiveButton("Done",null).show();}}}
+        if(image instanceof Bitmap)selectedPhoto=resizePhoto((Bitmap)image);}else if(request==31&&result==RESULT_OK&&data!=null&&data.getData()!=null){try{selectedPhoto=resizePhoto(MediaStore.Images.Media.getBitmap(getContentResolver(),data.getData()));}catch(Exception e){toast("Foto tidak dapat dibaca.");}}if(selectedPhoto!=null){ImageView preview=new ImageView(this);preview.setImageBitmap(selectedPhoto);preview.setAdjustViewBounds(true);new AlertDialog.Builder(this).setTitle("Trip Photo Preview").setView(preview).setPositiveButton("Done",null).show();}}
+    private Bitmap resizePhoto(Bitmap source){int max=1600;int width=source.getWidth(),height=source.getHeight();if(Math.max(width,height)<=max)return source;float scale=max/(float)Math.max(width,height);return Bitmap.createScaledBitmap(source,Math.round(width*scale),Math.round(height*scale),true);}
 
-    private void showExplore(){ensureLocation();
+    private void showExplore(){
         FrameLayout root=new FrameLayout(this);binding.content.addView(root);
         map=new MapView(this);map.setTileSource(new XYTileSource("OpenStreetMap",0,19,256,".png",new String[]{"https://tile.openstreetmap.org/"}));
-        map.setMultiTouchControls(true);map.getController().setZoom(13.0);map.getController().setCenter(new GeoPoint(currentLocation.getLatitude(),currentLocation.getLongitude()));root.addView(map,new FrameLayout.LayoutParams(-1,-1));
+        map.setMultiTouchControls(true);map.getController().setZoom(13.0);map.getController().setCenter(currentLocation==null?new GeoPoint(DEFAULT_MAP_LAT,DEFAULT_MAP_LON):new GeoPoint(currentLocation.getLatitude(),currentLocation.getLongitude()));root.addView(map,new FrameLayout.LayoutParams(-1,-1));
         List<TripPlanner.Place> mapPlaces=new ArrayList<>(TripPlanner.PLACES);mapPlaces.add(TripPlanner.LUNCH);mapPlaces.add(TripPlanner.DINNER);
         for(TripPlanner.Place place:mapPlaces){Marker marker=new Marker(map);marker.setPosition(new GeoPoint(place.lat,place.lon));marker.setIcon(pin(Ui.LIME));marker.setTitle(place.name);marker.setSnippet(place.category+" · estimated "+TripPlanner.money(place.estimatedPrice));
-            marker.setOnMarkerClickListener((m,view)->{mapTarget=place.id;m.showInfoWindow();return true;});map.getOverlays().add(marker);}
+            marker.setOnMarkerClickListener((m,view)->{mapTarget=place.id;new AlertDialog.Builder(this).setTitle(place.name).setMessage(place.category+" · "+place.area+"\nEstimasi: "+TripPlanner.money(place.estimatedPrice)).setNegativeButton("Tutup",null).setPositiveButton(store.isFavorite(place.id)?"Hapus favorit":"Tambah favorit",(dialog,which)->{if(store.isFavorite(place.id))store.removeFavorite(place.id);else store.saveFavorite(place.id);toast("Favorit diperbarui.");}).show();return true;});map.getOverlays().add(marker);}
         if(currentLocation!=null){Marker self=new Marker(map);self.setPosition(new GeoPoint(currentLocation.getLatitude(),currentLocation.getLongitude()));self.setIcon(pin(Ui.TEAL));self.setTitle("My Location");map.getOverlays().add(self);}
         
         LinearLayout top=Ui.column(this);top.setPadding(Ui.dp(this,18),Ui.dp(this,14),Ui.dp(this,18),Ui.dp(this,14));top.setBackground(Ui.shape(Ui.WHITE,24,this));top.setElevation(Ui.dp(this,4));

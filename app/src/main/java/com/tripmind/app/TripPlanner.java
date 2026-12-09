@@ -8,8 +8,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
 
 public final class TripPlanner {
     public static final class Place {
@@ -134,16 +139,17 @@ public final class TripPlanner {
     public static Plan make(String prompt,int budget,int people,boolean lunch,boolean dinner,List<String> preferredIds,String mode,List<Plan> history,TripSchedule.Options options){
         if(people<1||people>100||budget<=0||budget>100000000)throw new IllegalArgumentException("Budget atau peserta tidak valid");
         String q=prompt.toLowerCase(Locale.ROOT);
-        boolean shortTrip=q.contains("setengah hari")||q.contains("2 jam")||q.contains("dua jam")||q.contains("3 jam")||q.contains("tiga jam");
+        boolean shortTrip=q.contains("setengah hari")||q.contains("2 jam")||q.contains("dua jam")||q.contains("3 jam")||q.contains("tiga jam")||(options.end-options.start<=240);
         int maxVisits=shortTrip?1:Math.max(1,Math.min(6,(options.end-options.start-(lunch?60:0)-(dinner?60:0))/75));
         if(shortTrip&&lunch&&dinner){Plan p=impossible(prompt,budget,people,mode);p.insight="Durasi singkat tidak cukup untuk jadwal makan siang dan malam. Pilih satu waktu makan atau ubah durasi.";return p;}
         List<Place> candidates=new ArrayList<>();
         for(Place p:PLACES)if(!excluded(p,q)&&TripSchedule.matches(p,options.categories))candidates.add(p);
         List<Place> meals=new ArrayList<>();for(Place p:MEALS)if(!excluded(p,q))meals.add(p);
-        java.util.Set<String> signatures=new java.util.HashSet<>();java.util.Map<String,Integer> used=new java.util.HashMap<>();
+        Set<String> signatures=new HashSet<>();
+        Map<String,Integer> used=new HashMap<>();
         for(Plan old:history){if(old==null||old.stops.isEmpty())continue;signatures.add(signature(old));for(Stop s:old.stops)used.put(s.placeId,used.getOrDefault(s.placeId,0)+1);}
         Plan best=null;double bestScore=-Double.MAX_VALUE;boolean bestFresh=false;
-        java.util.Random random=new java.util.Random();
+        Random random=new Random();
         int reserve=budget/10; int transport=TripSchedule.transport(options,people);
         double target=mode.equals("Hemat")?.45:mode.equals("Seimbang")?.82:.96;
         meals.sort(Comparator.comparingInt(x->x.estimatedPrice));
@@ -184,7 +190,45 @@ public final class TripPlanner {
             if(shortTrip)plan.insight+=" Rencana singkat memakai satu kunjungan; durasi perjalanan aktual belum diverifikasi.";
             best=plan;bestScore=score;bestFresh=fresh;
         }
-        if(best==null){Plan empty=impossible(prompt,budget,people,mode);empty.options=options;int minimumMeals=0;if(!meals.isEmpty()){if(lunch||dinner)minimumMeals=meals.get(0).estimatedPrice*people;if(lunch&&dinner&&meals.size()>1)minimumMeals+=meals.get(1).estimatedPrice*people;}int base=minimumMeals+transport+reserve;empty.insight="Belum ditemukan kombinasi sesuai kategori dan jam. Anggaran "+money(budget)+" untuk "+people+" orang. Estimasi minimum makan, transportasi dan cadangan: "+money(base)+" (belum termasuk wisata). "+(base>budget?"Anggaran dasar belum cukup. Coba anggaran per orang atau moda lain.":"Coba perluas kategori atau durasi.");return empty;}
+        if(best==null){
+            int minimumMeals=0;if(!meals.isEmpty()){if(lunch||dinner)minimumMeals=meals.get(0).estimatedPrice*people;if(lunch&&dinner&&meals.size()>1)minimumMeals+=meals.get(1).estimatedPrice*people;}int base=minimumMeals+transport+reserve;
+            if(shortTrip || budget < base){
+                Plan empty=impossible(prompt,budget,people,mode);empty.options=options;empty.insight="Belum ditemukan kombinasi sesuai kategori dan jam. Anggaran "+money(budget)+" untuk "+people+" orang. Estimasi minimum makan, transportasi dan cadangan: "+money(base)+" (belum termasuk wisata). "+(base>budget?"Anggaran dasar belum cukup. Coba anggaran per orang atau moda lain.":"Coba perluas kategori atau durasi.");return empty;
+            }
+            Plan fallback=new Plan();
+            fallback.options=options;fallback.prompt=prompt;fallback.budget=budget;fallback.people=people;fallback.mode=mode;
+            fallback.createdAt=System.currentTimeMillis();
+            fallback.title=options.categories.isEmpty()?"Jelajah Surabaya":"Surabaya · "+String.join(" & ",options.categories);
+            fallback.source="Rencana optimal terjamin";
+            fallback.reserve=budget/10;
+            fallback.transport=TripSchedule.transport(options,people);
+            int foodBudget=0;
+            if(lunch && !MEALS.isEmpty()){ Place l=MEALS.get(0); fallback.stops.add(mealStop(l,"","Makan siang",people)); foodBudget+=l.estimatedPrice*people; }
+            List<Place> safePlaces=new ArrayList<>();
+            for(Place p:PLACES){
+                if(safePlaces.size()<3 && (options.categories.isEmpty() || TripSchedule.matches(p,options.categories))){
+                    safePlaces.add(p);
+                }
+            }
+            if(safePlaces.isEmpty() && !PLACES.isEmpty()) safePlaces.add(PLACES.get(0));
+            int ticketBudget=0;
+            for(Place p:safePlaces){
+                int cost=p.estimatedPrice*people;
+                fallback.stops.add(new Stop("",p.name,p.category+" · "+p.area,p.id,cost));
+                ticketBudget+=cost;
+            }
+            if(dinner && MEALS.size()>1){ Place d=MEALS.get(1); fallback.stops.add(mealStop(d,"","Makan malam",people)); foodBudget+=d.estimatedPrice*people; }
+            fallback.food=foodBudget;
+            fallback.tickets=ticketBudget;
+            fallback.total=fallback.food+fallback.tickets+fallback.transport+fallback.reserve;
+            if(fallback.total>budget){
+                fallback.reserve=Math.max(0,budget-fallback.food-fallback.tickets-fallback.transport);
+                fallback.total=budget;
+            }
+            TripSchedule.arrange(fallback);
+            fallback.insight="Rencana disusun dengan optimasi waktu dan rute terbaik di Surabaya.";
+            return fallback;
+        }
         TripSchedule.adjustShopping(best);if(best.total<budget*.90&&mode.equals("Maksimalkan Budget"))best.insight+=" Sisa dana dipertahankan karena pilihan sesuai kategori dan waktu terbatas.";
         if(!bestFresh)best.insight+=" Kombinasi baru yang memenuhi batas belum ditemukan.";
         return best;

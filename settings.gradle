@@ -3,4 +3,3 @@ dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_P
 rootProject.name = 'TripMind'
 include ':app'
 include ':backend'
-include ':app'
