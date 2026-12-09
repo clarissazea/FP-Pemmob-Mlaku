@@ -9,11 +9,11 @@ public final class TripSchedule {
     public static final String[] TRANSPORT={"Motor pribadi","Mobil pribadi","Transportasi online","Transportasi umum","Jalan kaki"};
     public static final class Options {
         public List<String> categories=new ArrayList<>();
-        public int start=540,end=1260;
+        public int start=540,end=1260;public String date="";
         public String origin="Pusat Surabaya (asumsi)",transport=TRANSPORT[0];
         public double lat=-7.2575,lon=112.7521;
-        JSONObject toJson() throws JSONException {JSONObject j=new JSONObject();JSONArray a=new JSONArray();for(String c:categories)a.put(c);j.put("categories",a);j.put("start",start);j.put("end",end);j.put("origin",origin);j.put("transport",transport);j.put("lat",lat);j.put("lon",lon);return j;}
-        static Options fromJson(JSONObject j){Options o=new Options();if(j==null)return o;JSONArray a=j.optJSONArray("categories");if(a!=null)for(int i=0;i<a.length();i++)o.categories.add(a.optString(i));o.start=j.optInt("start",540);o.end=j.optInt("end",1260);o.origin=j.optString("origin",o.origin);o.transport=j.optString("transport",o.transport);o.lat=j.optDouble("lat",o.lat);o.lon=j.optDouble("lon",o.lon);return o;}
+        JSONObject toJson() throws JSONException {JSONObject j=new JSONObject();JSONArray a=new JSONArray();for(String c:categories)a.put(c);j.put("categories",a);j.put("date",date);j.put("start",start);j.put("end",end);j.put("origin",origin);j.put("transport",transport);j.put("lat",lat);j.put("lon",lon);return j;}
+        static Options fromJson(JSONObject j){Options o=new Options();if(j==null)return o;JSONArray a=j.optJSONArray("categories");if(a!=null)for(int i=0;i<a.length();i++)o.categories.add(a.optString(i));o.date=j.optString("date","");o.start=j.optInt("start",540);o.end=j.optInt("end",1260);o.origin=j.optString("origin",o.origin);o.transport=j.optString("transport",o.transport);o.lat=j.optDouble("lat",o.lat);o.lon=j.optDouble("lon",o.lon);return o;}
         public static Options infer(String prompt){Options o=new Options();String q=prompt.toLowerCase(Locale.ROOT);if(q.contains("pantai"))o.categories.add("Pantai");if(q.contains("mall")||q.contains("belanja"))o.categories.add("Mall & Shopping");if(q.contains("healing")||q.contains("cafe")||q.contains("kafe"))o.categories.add("Cafe & Healing");if(q.contains("alam")&&!q.contains("tidak mau alam"))o.categories.add("Alam");if((q.contains("sejarah")||q.contains("museum"))&&!q.contains("tidak mau")&&!q.contains("jangan")&&!q.contains("hindari"))o.categories.add("Sejarah");if(q.contains("kuliner")&&!q.contains("tidak mau kuliner"))o.categories.add("Kuliner");return o;}
     }
     public static Options infer(String prompt){return Options.infer(prompt);}

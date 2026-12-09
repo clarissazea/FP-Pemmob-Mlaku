@@ -1,3 +1,7 @@
+# Mlaku V5 — Personal Travel Planner
+
+Panduan instalasi dan batasan versi terbaru: [docs/MLAKU_V5.md](docs/MLAKU_V5.md).
+
 # Mlaku V3 — AI Travel Planner Surabaya
 
 Proyek Android Studio **Java** dengan UI modern yang terinspirasi dari referensi pengguna. Aplikasi dapat dijalankan tanpa akun pihak ketiga dalam mode rencana lokal. Mode Gemini AI memerlukan backend Java dan API key milik Anda.

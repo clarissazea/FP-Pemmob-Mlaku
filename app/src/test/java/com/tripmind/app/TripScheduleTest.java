@@ -12,4 +12,5 @@ public class TripScheduleTest {
   assertTrue(TripSchedule.covers(visits,o.categories));assertTrue(p.total<=p.budget);assertEquals(sum+p.transport+p.reserve+p.shoppingAllowance,p.total);
  }
  @Test public void insufficientTime(){TripSchedule.Options o=new TripSchedule.Options();o.start=540;o.end=660;assertTrue(TripPlanner.make("Wisata",300000,1,true,true,null,"Maksimalkan Budget",Collections.emptyList(),o).stops.isEmpty());}
+ @Test public void groupBudgetAndActualOrigin(){TripSchedule.Options o=new TripSchedule.Options();o.date="2026-12-10";o.origin="GPS test";o.lat=-7.2819;o.lon=112.7945;TripPlanner.Plan p=TripPlanner.make("Wisata",200000,2,true,true,null,"Maksimalkan Budget",Collections.emptyList(),o);assertFalse(p.stops.isEmpty());assertTrue(p.total<=200000);assertEquals(2,p.people);assertEquals(o.lat,p.options.lat,0.00001);assertEquals(o.lon,p.options.lon,0.00001);assertEquals(o.date,p.options.date);}
 }

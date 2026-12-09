@@ -146,15 +146,17 @@ public final class TripPlanner {
         java.util.Random random=new java.util.Random();
         int reserve=budget/10; int transport=TripSchedule.transport(options,people);
         double target=mode.equals("Hemat")?.45:mode.equals("Seimbang")?.82:.96;
+        meals.sort(Comparator.comparingInt(x->x.estimatedPrice));
         if(candidates.isEmpty()||((lunch||dinner)&&meals.isEmpty()))return impossible(prompt,budget,people,mode);
         for(int attempt=0;attempt<6500;attempt++){
             List<Place> selected=new ArrayList<>();
-            Place l=lunch?meals.get(random.nextInt(meals.size())):null, d=dinner?meals.get(random.nextInt(meals.size())):null;
+            int mealPool=attempt<1800?Math.min(5,meals.size()):meals.size();
+            Place l=lunch?meals.get(random.nextInt(mealPool)):null, d=dinner?meals.get(random.nextInt(mealPool)):null;
             if(l!=null&&d!=null&&l.id.equals(d.id))continue;
             int food=((l==null?0:l.estimatedPrice)+(d==null?0:d.estimatedPrice))*people;
             int remaining=budget-reserve-transport-food;if(remaining<0)continue;
             int count=1+random.nextInt(maxVisits),ticket=0;double relevance=0;
-            List<Place> shuffled=new ArrayList<>(candidates);Collections.shuffle(shuffled,random);
+            List<Place> shuffled=new ArrayList<>(candidates);Collections.shuffle(shuffled,random);if(attempt<1800)shuffled.sort(Comparator.comparingInt(x->x.estimatedPrice));
             // Sample varied combinations; score preferences rather than choosing first catalog entries.
             for(Place place:shuffled){if(selected.size()>=count)break;int price=place.estimatedPrice*people;if(ticket+price>remaining)continue;selected.add(place);ticket+=price;relevance+=relevance(place,q,preferredIds);}
             if(selected.isEmpty()||!TripSchedule.covers(selected,options.categories)||selected.stream().filter(x->TripSchedule.category(x,"Mall & Shopping")).count()>2)continue;
@@ -182,7 +184,7 @@ public final class TripPlanner {
             if(shortTrip)plan.insight+=" Rencana singkat memakai satu kunjungan; durasi perjalanan aktual belum diverifikasi.";
             best=plan;bestScore=score;bestFresh=fresh;
         }
-        if(best==null){Plan empty=impossible(prompt,budget,people,mode);empty.options=options;empty.insight="Belum ditemukan kombinasi sesuai kategori, jam perjalanan, kebutuhan makan dan budget. Coba perluas kategori atau durasi.";return empty;}
+        if(best==null){Plan empty=impossible(prompt,budget,people,mode);empty.options=options;int minimumMeals=0;if(!meals.isEmpty()){if(lunch||dinner)minimumMeals=meals.get(0).estimatedPrice*people;if(lunch&&dinner&&meals.size()>1)minimumMeals+=meals.get(1).estimatedPrice*people;}int base=minimumMeals+transport+reserve;empty.insight="Belum ditemukan kombinasi sesuai kategori dan jam. Anggaran "+money(budget)+" untuk "+people+" orang. Estimasi minimum makan, transportasi dan cadangan: "+money(base)+" (belum termasuk wisata). "+(base>budget?"Anggaran dasar belum cukup. Coba anggaran per orang atau moda lain.":"Coba perluas kategori atau durasi.");return empty;}
         TripSchedule.adjustShopping(best);if(best.total<budget*.90&&mode.equals("Maksimalkan Budget"))best.insight+=" Sisa dana dipertahankan karena pilihan sesuai kategori dan waktu terbatas.";
         if(!bestFresh)best.insight+=" Kombinasi baru yang memenuhi batas belum ditemukan.";
         return best;
