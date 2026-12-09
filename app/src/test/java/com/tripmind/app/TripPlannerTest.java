@@ -7,7 +7,7 @@ import java.util.*;
 public class TripPlannerTest {
     private void valid(TripPlanner.Plan p){
         assertTrue(p.total<=p.budget);assertTrue(p.total>=0);
-        assertEquals(p.total,p.food+p.tickets+p.transport+p.reserve);
+        assertEquals(p.total,p.food+p.tickets+p.transport+p.reserve+p.shoppingAllowance);
         int food=0,tickets=0;Set<String> ids=new HashSet<>();
         for(TripPlanner.Stop s:p.stops){assertTrue(ids.add(s.placeId));if(TripPlanner.meal(s))food+=s.cost;else tickets+=s.cost;}
         assertEquals(p.food,food);assertEquals(p.tickets,tickets);
