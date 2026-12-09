@@ -20,6 +20,11 @@ android {
 
 dependencies {
     implementation 'androidx.appcompat:appcompat:1.8.0'
+    implementation libs.activity.ktx
+    implementation libs.constraintlayout
+    implementation libs.material
     implementation 'org.osmdroid:osmdroid-android:6.1.20'
     testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation libs.espresso.core
+    androidTestImplementation libs.ext.junit
 }
