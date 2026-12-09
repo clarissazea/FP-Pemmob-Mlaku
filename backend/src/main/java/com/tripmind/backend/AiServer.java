@@ -34,7 +34,7 @@ public final class AiServer {
         server.createContext("/api/plan", AiServer::plan);
         server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool());
         server.start();
-        System.out.println("TripMind AI backend: http://localhost:" + port);
+        System.out.println("Mlaku AI backend: http://localhost:" + port);
     }
     private static void plan(HttpExchange exchange) throws IOException {
         if (!exchange.getRequestMethod().equals("POST")) { send(exchange, 405, Map.of("error", "Gunakan POST.")); return; }
@@ -46,10 +46,10 @@ public final class AiServer {
             String prompt = input.get("prompt").getAsString();
             int budget = input.get("budget").getAsInt(), people = input.get("people").getAsInt();
             JsonArray catalog = input.getAsJsonArray("catalog");
-            if (prompt.length() > 1500 || budget <= 0 || people <= 0 || catalog.size() > 30) { send(exchange, 400, Map.of("error", "Input tidak valid.")); return; }
+            if (prompt.length() > 1500 || budget <= 0 || people <= 0 || catalog.size() > 100) { send(exchange, 400, Map.of("error", "Input tidak valid.")); return; }
             Set<String> allowed = new HashSet<>();
             for (JsonElement item : catalog) allowed.add(item.getAsJsonObject().get("id").getAsString());
-            String instruction = "Kamu perencana wisata Kota Surabaya. Pilih maksimal 3 ID destinasi dari katalog sesuai permintaan dan budget. " +
+            String instruction = "Kamu perencana wisata Kota Surabaya. Pilih maksimal 4 ID destinasi dari katalog sesuai permintaan dan budget. " +
                     "Jangan mengarang tempat, harga, koordinat, atau jadwal. Makan dan transportasi dihitung aplikasi. " +
                     "Balas JSON saja dengan struktur {\"placeIds\":[\"id\"],\"insight\":\"alasan singkat Bahasa Indonesia\"}.";
             String requestText = instruction + "\n" + JSON.toJson(Map.of("request", prompt, "budget", budget, "people", people, "catalog", catalog));
@@ -66,7 +66,7 @@ public final class AiServer {
             JsonObject selection = JsonParser.parseString(output).getAsJsonObject();
             List<String> ids = new ArrayList<>();
             for (JsonElement id : selection.getAsJsonArray("placeIds")) {
-                String value = id.getAsString(); if (allowed.contains(value) && !ids.contains(value) && ids.size() < 3) ids.add(value);
+                String value = id.getAsString(); if (allowed.contains(value) && !ids.contains(value) && ids.size() < 4) ids.add(value);
             }
             if (ids.isEmpty()) { send(exchange, 502, Map.of("error", "AI tidak memilih destinasi valid.")); return; }
             String insight = selection.has("insight") ? selection.get("insight").getAsString() : "Rekomendasi disesuaikan dengan preferensimu.";
